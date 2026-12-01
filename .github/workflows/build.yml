@@ -1,0 +1,37 @@
+name: Build NovaTune (Windows VST3)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build (VST3 + Standalone)
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "NovaTune.vst3" | Select-Object -First 1
+          if (-not $vst) { throw "NovaTune.vst3 not found" }
+          Copy-Item -Recurse -Force $vst.FullName dist/
+          $exe = Get-ChildItem -Path build -Recurse -File -Filter "NovaTune.exe" | Select-Object -First 1
+          if ($exe) { Copy-Item -Force $exe.FullName dist/NovaTune-Standalone.exe }
+          Get-ChildItem -Recurse dist | Select-Object FullName
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaTune-VST3-Windows
+          path: dist
+          if-no-files-found: error
